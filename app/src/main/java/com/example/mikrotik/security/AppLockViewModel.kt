@@ -19,7 +19,12 @@ class AppLockViewModel @Inject constructor(
     @ApplicationContext context: Context
 ) : ViewModel() {
     private val repository = AppLockRepository(context)
-    private val _config = MutableStateFlow(repository.loadConfig())
+    private val temporaryUnlockPrepared = repository.disableExistingLockOnce()
+    private val _config = MutableStateFlow(
+        repository.loadConfig().let { loadedConfig ->
+            if (temporaryUnlockPrepared) loadedConfig else loadedConfig.copy(enabled = false)
+        }
+    )
     val config: StateFlow<AppLockConfig> = _config.asStateFlow()
 
     private val _isLocked = MutableStateFlow(_config.value.enabled)

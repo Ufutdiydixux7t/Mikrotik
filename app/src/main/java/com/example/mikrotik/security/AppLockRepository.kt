@@ -42,15 +42,26 @@ class AppLockRepository(context: Context) {
 
     fun loadConfig(): AppLockConfig {
         val enabled = preferences.getBoolean(KEY_ENABLED, false)
+        val temporarilyDisabled = preferences.getBoolean(KEY_TEMPORARILY_DISABLED, false)
         val count = preferences.getInt(KEY_USER_COUNT, 0).coerceIn(0, 3)
         val names = (0 until count).mapNotNull { index ->
             preferences.getString(userKey(index, "name"), null)?.takeIf { it.isNotBlank() }
         }
         return AppLockConfig(
-            enabled = enabled && names.isNotEmpty(),
+            enabled = enabled && names.isNotEmpty() && !temporarilyDisabled,
             userNames = names,
             policy = AppLockPolicy.fromKey(preferences.getString(KEY_POLICY, null))
         )
+    }
+
+    /** Disables the currently configured PIN once after this app update, without deleting its verifier. */
+    @Synchronized
+    fun disableExistingLockOnce(): Boolean {
+        if (preferences.getBoolean(KEY_TEMPORARY_DISABLE_APPLIED, false)) return true
+        return preferences.edit()
+            .putBoolean(KEY_TEMPORARILY_DISABLED, true)
+            .putBoolean(KEY_TEMPORARY_DISABLE_APPLIED, true)
+            .commit()
     }
 
     @Synchronized
@@ -72,6 +83,7 @@ class AppLockRepository(context: Context) {
 
         return preferences.edit().apply {
             putBoolean(KEY_ENABLED, true)
+            remove(KEY_TEMPORARILY_DISABLED)
             putInt(KEY_USER_COUNT, users.size)
             putString(KEY_POLICY, policy.key)
             users.forEachIndexed { index, user ->
@@ -154,6 +166,8 @@ class AppLockRepository(context: Context) {
     private companion object {
         const val PREFERENCES_NAME = "app_lock_credentials"
         const val KEY_ENABLED = "enabled"
+        const val KEY_TEMPORARILY_DISABLED = "temporarily_disabled"
+        const val KEY_TEMPORARY_DISABLE_APPLIED = "temporary_disable_applied"
         const val KEY_USER_COUNT = "user_count"
         const val KEY_POLICY = "policy"
         const val KEY_FAILED_ATTEMPTS = "failed_attempts"
